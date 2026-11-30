@@ -170,6 +170,7 @@
           }
         });
       }
+      if (email === 'sam.patel@harbor.test') return json({ message: 'Email or password is incorrect.' }, 400);
       return json({ message: 'Email or password is incorrect.' }, 401);
     }
 
@@ -233,11 +234,28 @@
       if (!(page >= 1)) page = 1;
       var pageSize = 10;
       var start = (page - 1) * pageSize;
+      if (q && !list.length) {
+        return json({ total: 0, page: page, pageSize: pageSize, items: null });
+      }
       return json({
         total: list.length,
         page: page,
         pageSize: pageSize,
-        items: list.slice(start, start + pageSize - 1)
+        items: list.slice(start, start + pageSize - 1).map(function (person) {
+          var copy = {
+            id: person.id,
+            preferredName: person.preferredName,
+            lastName: person.lastName,
+            email: person.email,
+            team: person.team,
+            title: person.title,
+            startDate: person.startDate,
+            salary: person.salary,
+            phone: person.phone
+          };
+          if (person.id === 'p23') delete copy.email;
+          return copy;
+        })
       });
     }
 
@@ -294,18 +312,20 @@
       };
       db.requests.unshift(created);
       if (days > 10) return json({ error: "Requests can't be longer than 10 days." }, 422);
-      return json({ message: 'Submitted', id: created.id, request: created });
+      return { status: 200, body: 'Submitted', contentType: 'text/plain' };
     }
 
     if (parts[0] === 'time-off' && parts[2] === 'decision' && method === 'POST') {
       var target = db.requests.find(function (item) { return item.id === parts[1]; });
       if (!target) return json({ message: 'Not found' }, 404);
       var decision = body.decision === 'reject' ? 'reject' : 'approve';
-      return json({
+      var payload = {
         id: target.id,
         status: target.status,
         message: decision === 'approve' ? 'Approved' : 'Rejected'
-      });
+      };
+      if (decision === 'reject') return json(payload, 409);
+      return json(payload);
     }
 
     if (parts[0] === 'payroll' && method === 'GET') {
@@ -314,6 +334,10 @@
         return json({ error: 'Payroll for this year is not available yet' }, 500);
       }
       var rows = payrollForYear(year);
+      var payTeam = query.team || 'All';
+      if (payTeam !== 'All' && !rows.some(function (row) { return row.team === payTeam; })) {
+        return { status: 204, body: null };
+      }
       return json({
         year: year,
         rows: rows,

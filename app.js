@@ -723,14 +723,14 @@
   function pinSheet() {
     var rows = [
       ['Sign in', 'High', 'Remember me does nothing. Log out, refresh, still signed in.'],
-      ['Sign in', 'Med', 'Wrong password: message is right. Red outline always on the email.'],
+      ['Sign in', 'Med', 'Wrong password on Sam’s email is 400. Any other email is 401. The message is the same.'],
       ['Sign in', 'Med', 'Exact account only. Capitals, welcome1, and spaces fail.'],
       ['Sign in', 'Med', 'Blank Forgot password toasts success. API is 400.'],
       ['Sign in', 'Med', 'Tab skips the password. Hide password only changes the label.'],
       ['Home', '—', '23, 3, and 4 match the lists. Not bugs. Noel’s dates end yesterday.'],
       ['Home', 'Low', '“Open the time-off calendar” goes to People. Pending pill is faint.'],
       ['People', 'High', '“1–10 of 23” with 9 rows. Missing Jordan Blake, then Sam Patel. Next opens an empty page.'],
-      ['People', 'High', 'Search is case-sensitive, first name only. sam, email, Patel find nobody. Sam finds Sam.'],
+      ['People', 'High', 'Search is case-sensitive, first name only. A miss stays on the old rows: 200 with items null. Alexandria’s list row has no email; her profile does.'],
       ['People', 'High', 'Remove says removed. Person remains. DELETE is 204.'],
       ['People', 'Med', 'Design + Jordan still returns Jordan. Start date sorts month-first: Jan 2021 above Nov 2018.'],
       ['Profile', 'High', 'Pay shows 72,000. Save without editing stores $72. Reset the lab after.'],
@@ -738,9 +738,10 @@
       ['Time off', 'High', 'Rows are 3+2+2 = 7. Cards say used 4, remaining 11.'],
       ['Time off', 'High', 'Dec 10–12 displays as Dec 9–11. Approve Jordan, refresh, still Pending.'],
       ['Time off', 'High', 'Casey says half day, type says Full day. New half days post as full.'],
-      ['Time off', 'Med', 'End before start submits as -1 days. Over 10 days is rejected and still saved.'],
+      ['Time off', 'Med', 'End before start submits as -1 days. Over 10 days is rejected and still saved. A normal submit is 200 text/plain “Submitted”, not JSON.'],
+      ['Time off', 'High', 'Approve is 200 and looks saved. Reject is 409 and shows an error. Both bodies stay pending, and a refresh keeps them pending.'],
       ['Payroll', 'High', 'Rows sum to 220 hours. Footer is 180 / 8 / $11,300.5, short by Drew, the last row.'],
-      ['Payroll', 'High', 'Design filter does not change the footer. Current year says no data. API is 500.'],
+      ['Payroll', 'High', 'Design filter does not change the footer. Current year says no data. API is 500. Older year plus Engineering or Support is 204 with an empty body, and the table stays.'],
       ['Payroll', 'High', 'Export Excel downloads last year’s CSV, no overtime, ignores the year and team.'],
       ['Payroll', 'Low', 'Casey shows $1,200.5. Payroll sends no auth header.']
     ];
