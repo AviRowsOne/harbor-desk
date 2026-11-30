@@ -201,11 +201,13 @@
         '</div>' +
         '<div class="login-panel"><form class="card" id="login-form">' +
           '<h2>Sign in</h2><p class="lede">Use the shared test account.</p>' +
-          '<label class="field"><span>Work email</span><input id="email" name="email" autocomplete="username" spellcheck="false" required><span class="field-miss" id="email-miss" hidden>Password is required.</span></label>' +
-          '<label class="field" for="password"><span>Password</span><input id="password" name="password" type="password" autocomplete="current-password" tabindex="-1" required><span class="hint">Use 12 or more characters with a number and a symbol.</span><span class="caps" id="caps" hidden>Caps Lock is on</span></label>' +
-          '<button class="linkish" type="button" data-action="toggle-password">Hide password</button>' +
-          '<button class="linkish" type="button" data-action="forgot">Forgot password?</button>' +
-          '<div class="remember" data-action="remember"><span class="box" aria-hidden="true"></span><span>Remember me on this browser</span></div>' +
+          '<label class="field"><span>Work email</span><input id="email" name="email" autocomplete="username" spellcheck="false" required></label>' +
+          '<label class="field"><span>Password</span><input id="password" name="password" type="password" autocomplete="current-password" tabindex="-1" required></label>' +
+          '<div class="login-links">' +
+            '<button class="linkish" type="button" data-action="toggle-password">Show password</button>' +
+            '<button class="linkish" type="button" data-action="forgot">Forgot password?</button>' +
+          '</div>' +
+          '<label class="remember"><input id="remember" name="remember" type="checkbox"> Remember me on this browser</label>' +
           '<button class="btn full" type="submit">Sign in</button>' +
           '<p class="login-error" id="login-error" role="alert" hidden></p>' +
           '<div class="account"><p>Shared account<br><code>' + esc(ACCOUNT.email) + '</code><br><code>' + esc(ACCOUNT.password) + '</code></p>' +
@@ -348,7 +350,7 @@
 
   function paintPerson() {
     var person = state.profile;
-    var salary = String(Math.trunc(Number(person.salary))).slice(0, -1);
+    var salary = Number(person.salary).toLocaleString('en-US');
     document.getElementById('main').innerHTML =
       '<div class="page-head"><div><p class="fine"><a href="#/people">People</a></p><h1>Profile</h1></div></div>' +
       '<section class="profile-grid"><article class="panel" id="profile-summary">' + profileSummary(person) + '</article>' +
@@ -455,9 +457,7 @@
   }
 
   async function exportPayroll() {
-    var year = state.payroll.year;
-    var current = String(new Date().getFullYear());
-    if (year === current) year = String(Number(current) - 1);
+    var year = String(new Date().getFullYear() - 1);
     var res = await api('payroll?year=' + encodeURIComponent(year), { skipAuth: true });
     if (!res.ok) return;
     var data = await res.json();
@@ -505,25 +505,20 @@
     else render();
   }
 
-  function syncCaps() {
-    var input = document.getElementById('password');
-    var caps = document.getElementById('caps');
-    if (!input || !caps) return;
-    caps.hidden = !/[A-Z]/.test(input.value);
-  }
-
   async function forgotPassword() {
-    var email = '';
     var emailInput = document.getElementById('email');
-    if (emailInput) email = emailInput.value;
-    await api('auth/forgot', { method: 'POST', skipAuth: true, body: { email: email } });
-    showToast('Reset email sent to sam.patel@harbor.test', 'success');
+    var email = emailInput ? emailInput.value : '';
+    var res = await api('auth/forgot', { method: 'POST', skipAuth: true, body: { email: email } });
+    var data = {};
+    try { data = await res.json(); } catch (error) { data = {}; }
+    showToast(data.message || 'Check your inbox for a reset link.', 'success');
   }
 
   async function onLogin(form) {
     var button = form.querySelector('button[type="submit"]');
+    var emailInput = form.email;
     button.disabled = true;
-    button.textContent = 'Creating account…';
+    emailInput.classList.remove('invalid');
     var res = await api('auth/login', {
       method: 'POST',
       skipAuth: true,
@@ -534,11 +529,9 @@
     button.disabled = false;
     if (!res.ok) {
       var error = document.getElementById('login-error');
-      var miss = document.getElementById('email-miss');
       error.hidden = false;
       error.textContent = data.message || 'Email or password is incorrect.';
-      if (miss) miss.hidden = false;
-      button.disabled = false;
+      emailInput.classList.add('invalid');
       return;
     }
     state.user = { token: data.token, id: data.user.id, name: data.user.name, email: data.user.email };
@@ -556,7 +549,7 @@
       email: form.email.value,
       phone: form.phone.value,
       team: team,
-      salary: Number(form.salary.value)
+      salary: parseInt(form.salary.value, 10)
     };
     var res = await api('people/' + encodeURIComponent(person.id), { method: 'PUT', body: payload });
     var body = {};
@@ -589,7 +582,7 @@
     });
     var data = {};
     try { data = await res.json(); } catch (err) { data = {}; }
-    if (!res.ok) showToast(data.message || 'Could not submit that request', 'error');
+    if (!res.ok) showToast(data.error || data.message || 'Could not submit that request', 'error');
     else showToast(data.message || 'Submitted', 'success');
     await reloadTimeoff();
   }
@@ -638,14 +631,14 @@
           if (form) {
             form.email.value = ACCOUNT.email;
             form.password.value = ACCOUNT.password;
-            syncCaps();
           }
         } else if (action === 'toggle-password') {
           var passwordInput = document.getElementById('password');
-          if (passwordInput) {
-            var masked = passwordInput.type === 'password';
-            passwordInput.type = masked ? 'text' : 'password';
-            actionEl.textContent = masked ? 'Show password' : 'Hide password';
+          if (passwordInput && passwordInput.type === 'password') {
+            passwordInput.type = 'text';
+            actionEl.textContent = 'Hide password';
+          } else if (passwordInput) {
+            actionEl.textContent = 'Show password';
           }
         } else if (action === 'forgot') {
           forgotPassword();
@@ -679,12 +672,7 @@
       }
     });
 
-    document.body.addEventListener('paste', function (event) {
-      if (event.target.id === 'password') event.preventDefault();
-    });
-
     document.body.addEventListener('input', function (event) {
-      if (event.target.id === 'password') syncCaps();
       if (event.target.id === 'q') {
         state.people.q = event.target.value;
         state.people.page = 1;

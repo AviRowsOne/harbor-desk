@@ -1,5 +1,5 @@
 /* Harbor Desk request handler. */
-importScripts('domain.js?v=2');
+importScripts('domain.js?v=3');
 
 var DB_NAME = 'harbor-desk';
 var DB_KEY = 'state-v1';

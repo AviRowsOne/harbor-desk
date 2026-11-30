@@ -126,31 +126,20 @@ a { color: var(--teal-deep); }
   gap: 8px;
   margin: 4px 0 16px;
   cursor: pointer;
-  user-select: none;
   font-size: 14px;
+  font-weight: 500;
 }
-.remember .box {
-  width: 16px;
-  height: 16px;
-  border: 1.5px solid #6f675c;
-  border-radius: 4px;
-  background: white;
-  display: inline-block;
-}
-.remember:hover .box { border-color: var(--teal); }
+.remember input { width: 16px; height: 16px; margin: 0; }
+.login-links { display: flex; justify-content: space-between; margin: -6px 0 14px; }
 .login-error {
-  color: #fffdfb;
-  min-height: 22px;
+  color: var(--coral);
   margin: 12px 0 0;
   font-size: 14px;
+  font-weight: 650;
 }
-.hint { color: var(--muted); font-size: 13px; font-weight: 500; }
-.caps { color: #a15c12; font-size: 13px; font-weight: 650; }
-.field-miss { color: var(--coral); font-size: 13px; font-weight: 650; }
-.caps[hidden], .field-miss[hidden] { display: none; }
+.login-error[hidden] { display: none; }
+.field input.invalid { border-color: var(--coral); }
 .linkish {
-  display: inline-block;
-  margin: 0 14px 12px 0;
   padding: 0;
   border: 0;
   background: none;

@@ -72,7 +72,15 @@
     return person.preferredName + ' ' + person.lastName;
   }
 
-  function payrollRows() {
+  function payrollForYear(year) {
+    var current = new Date().getFullYear();
+    if (Number(year) === current - 2) {
+      return [
+        { name: 'Sam Patel', team: 'People Ops', hours: 32, overtime: 0, gross: 1800 },
+        { name: 'Riley Chen', team: 'Design', hours: 40, overtime: 0, gross: 2300 },
+        { name: 'Avery Nguyen', team: 'Finance', hours: 40, overtime: 1, gross: 2600 }
+      ];
+    }
     return [
       { name: 'Sam Patel', team: 'People Ops', hours: 40, overtime: 2, gross: 2400 },
       { name: 'Riley Chen', team: 'Design', hours: 40, overtime: 0, gross: 2300 },
@@ -81,6 +89,18 @@
       { name: 'Avery Nguyen', team: 'Finance', hours: 40, overtime: 1, gross: 2600 },
       { name: 'Drew Okonkwo', team: 'Engineering', hours: 40, overtime: 0, gross: 2700 }
     ];
+  }
+
+  function totalsOmittingLast(rows) {
+    var hours = 0;
+    var overtime = 0;
+    var gross = 0;
+    for (var i = 0; i < rows.length - 1; i++) {
+      hours += rows[i].hours;
+      overtime += rows[i].overtime;
+      gross += rows[i].gross;
+    }
+    return { hours: hours, overtime: overtime, gross: gross };
   }
 
   function createDb(now) {
@@ -155,8 +175,8 @@
 
     if (parts[0] === 'auth' && parts[1] === 'forgot' && method === 'POST') {
       var forgotEmail = body.email == null ? '' : String(body.email);
-      if (!forgotEmail) return json({ message: 'Sent', email: null }, 400);
-      return json({ sent: false, message: 'Sent', email: forgotEmail });
+      if (!forgotEmail.trim()) return json({ error: 'Enter an email address.' }, 400);
+      return json({ message: 'Check your inbox for a reset link.' });
     }
 
     var payrollOpen = parts[0] === 'payroll';
@@ -172,14 +192,14 @@
       var pending = db.requests.filter(function (item) { return item.status === 'pending'; });
       return json({
         today: today,
-        headcount: db.people.length + 1,
+        headcount: db.people.length,
         outToday: {
-          count: out.length + 1,
+          count: out.length,
           people: out.map(function (item) {
             return { name: item.name, start: item.start, end: item.end };
           })
         },
-        pendingCount: Math.max(0, pending.length - 1),
+        pendingCount: pending.length,
         pending: pending.map(function (item) {
           return { id: item.id, name: item.name, start: item.start, end: item.end, status: item.status };
         })
@@ -197,27 +217,24 @@
       } else if (team && team !== 'All') {
         list = list.filter(function (person) { return person.team === team; });
       }
-      if (sort === 'name') {
+      if (sort === 'team') {
         list.sort(function (a, b) {
-          return a.team.localeCompare(b.team) || a.lastName.localeCompare(b.lastName);
+          return a.team.localeCompare(b.team) || byPreferredName(a, b);
         });
-      } else if (sort === 'team') {
-        list.sort(byPreferredName);
-        if (dir === 'desc') list.reverse();
       } else if (sort === 'start') {
         list.sort(function (a, b) {
           return monthFirst(a.startDate).localeCompare(monthFirst(b.startDate));
         });
-        if (dir === 'desc') list.reverse();
       } else {
         list.sort(byPreferredName);
       }
+      if (dir === 'desc') list.reverse();
       var page = parseInt(query.page || '1', 10);
       if (!(page >= 1)) page = 1;
       var pageSize = 10;
       var start = (page - 1) * pageSize;
       return json({
-        total: db.people.length + 1,
+        total: list.length,
         page: page,
         pageSize: pageSize,
         items: list.slice(start, start + pageSize - 1)
@@ -249,10 +266,12 @@
     }
 
     if (parts[0] === 'time-off' && !parts[1] && method === 'GET') {
+      var approvedDays = db.requests.filter(function (item) { return item.status === 'approved'; });
+      var usedDays = approvedDays.reduce(function (sum, item) { return sum + (item.days - 1); }, 0);
       return json({
         allowance: 15,
-        used: 6,
-        remaining: 10,
+        used: usedDays,
+        remaining: 15 - usedDays,
         requests: db.requests
       });
     }
@@ -274,7 +293,7 @@
         reason: body.reason == null ? '' : String(body.reason)
       };
       db.requests.unshift(created);
-      if (days > 10) return json({ message: 'Created', id: created.id }, 400);
+      if (days > 10) return json({ error: "Requests can't be longer than 10 days." }, 422);
       return json({ message: 'Submitted', id: created.id, request: created });
     }
 
@@ -292,12 +311,13 @@
     if (parts[0] === 'payroll' && method === 'GET') {
       var year = String(query.year || new Date().getFullYear() - 1);
       if (year === String(new Date().getFullYear())) {
-        return { status: 500, contentType: 'text/plain', body: 'OK' };
+        return json({ error: 'Payroll for this year is not available yet' }, 500);
       }
+      var rows = payrollForYear(year);
       return json({
         year: year,
-        rows: payrollRows(),
-        totals: { hours: 228, overtime: 6, gross: 14400.5 }
+        rows: rows,
+        totals: totalsOmittingLast(rows)
       });
     }
 
@@ -312,6 +332,6 @@
     inclusiveDays: inclusiveDays,
     isoFromDate: isoFromDate,
     fullName: fullName,
-    payrollRows: payrollRows
+    payrollForYear: payrollForYear
   };
 })(typeof self !== 'undefined' ? self : globalThis);
