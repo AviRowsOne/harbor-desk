@@ -144,8 +144,10 @@
     return Number(parts[1]) + '/' + Number(parts[2]) + '/' + parts[0];
   }
 
-  function json(body, status) {
-    return { status: status || 200, body: body };
+  function json(body, status, headers) {
+    var result = { status: status || 200, body: body };
+    if (headers) result.headers = headers;
+    return result;
   }
 
   function handle(db, req) {
@@ -161,6 +163,7 @@
       if (email === 'sam.patel@harbor.test' && password === 'Welcome1') {
         return json({
           token: TOKEN,
+          expiresIn: 0,
           user: {
             id: 'p01',
             name: 'Sam Patel',
@@ -170,8 +173,10 @@
           }
         });
       }
-      if (email === 'sam.patel@harbor.test') return json({ message: 'Email or password is incorrect.' }, 400);
-      return json({ message: 'Email or password is incorrect.' }, 401);
+      if (email === 'sam.patel@harbor.test') {
+        return json({ message: 'Email or password is incorrect.', code: 'invalid_password' }, 400);
+      }
+      return json({ message: 'Email or password is incorrect.', code: 'invalid_email' }, 401);
     }
 
     if (parts[0] === 'auth' && parts[1] === 'forgot' && method === 'POST') {
@@ -234,14 +239,13 @@
       if (!(page >= 1)) page = 1;
       var pageSize = 10;
       var start = (page - 1) * pageSize;
+      var total = list.length;
+      var items;
       if (q && !list.length) {
-        return json({ total: 0, page: page, pageSize: pageSize, items: null });
-      }
-      return json({
-        total: list.length,
-        page: page,
-        pageSize: pageSize,
-        items: list.slice(start, start + pageSize - 1).map(function (person) {
+        total = db.people.length;
+        items = [];
+      } else {
+        items = list.slice(start, start + pageSize - 1).map(function (person) {
           var copy = {
             id: person.id,
             preferredName: person.preferredName,
@@ -254,9 +258,16 @@
             phone: person.phone
           };
           if (person.id === 'p23') delete copy.email;
+          if (person.id === 'p07') copy.phone = 5550146;
           return copy;
-        })
-      });
+        });
+      }
+      return json({
+        total: total,
+        page: page,
+        pageSize: pageSize,
+        items: items
+      }, 200, { 'X-Total-Count': String(total + 1) });
     }
 
     if (parts[0] === 'people' && parts[1] && method === 'GET') {
@@ -311,21 +322,32 @@
         reason: body.reason == null ? '' : String(body.reason)
       };
       db.requests.unshift(created);
-      if (days > 10) return json({ error: "Requests can't be longer than 10 days." }, 422);
-      return { status: 200, body: 'Submitted', contentType: 'text/plain' };
+      if (days > 10) {
+        return json({
+          message: 'Submitted',
+          error: "Requests can't be longer than 10 days.",
+          id: created.id
+        }, 422);
+      }
+      return json({
+        message: 'Submitted',
+        id: 'r0',
+        request: { from: startDate, to: endDate, days: String(days) + ' days' }
+      }, 201);
     }
 
     if (parts[0] === 'time-off' && parts[2] === 'decision' && method === 'POST') {
       var target = db.requests.find(function (item) { return item.id === parts[1]; });
       if (!target) return json({ message: 'Not found' }, 404);
       var decision = body.decision === 'reject' ? 'reject' : 'approve';
-      var payload = {
+      if (decision === 'reject' && !String(body.reason || '').trim()) {
+        return json({ error: 'A reason is required', status: target.status }, 422);
+      }
+      return json({
         id: target.id,
-        status: target.status,
+        status: decision === 'approve' ? 'approved' : 'rejected',
         message: decision === 'approve' ? 'Approved' : 'Rejected'
-      };
-      if (decision === 'reject') return json(payload, 409);
-      return json(payload);
+      });
     }
 
     if (parts[0] === 'payroll' && method === 'GET') {
@@ -336,7 +358,12 @@
       var rows = payrollForYear(year);
       var payTeam = query.team || 'All';
       if (payTeam !== 'All' && !rows.some(function (row) { return row.team === payTeam; })) {
-        return { status: 204, body: null };
+        return json({
+          year: year,
+          rows: [],
+          totals: totalsOmittingLast(rows),
+          complete: false
+        }, 206, { 'Content-Range': 'rows 0-0/' + rows.length });
       }
       return json({
         year: year,

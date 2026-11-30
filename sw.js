@@ -1,5 +1,5 @@
 /* Harbor Desk request handler. */
-importScripts('domain.js?v=4');
+importScripts('domain.js?v=5');
 
 var DB_NAME = 'harbor-desk';
 var DB_KEY = 'state-v1';
@@ -63,6 +63,9 @@ function enqueue(work) {
 
 function toResponse(result) {
   var headers = { 'Cache-Control': 'no-store' };
+  if (result.headers) {
+    Object.keys(result.headers).forEach(function (key) { headers[key] = result.headers[key]; });
+  }
   if (result.status === 204) {
     return new Response(null, { status: 204, headers: headers });
   }

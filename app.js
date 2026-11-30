@@ -99,16 +99,18 @@
         authorization: headerValue(init && init.headers, 'authorization')
       });
       localStorage.setItem('harbor.db.v1', JSON.stringify(db));
-      if (result.status === 204) return Promise.resolve(new Response(null, { status: 204 }));
+      var headers = { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' };
+      if (result.headers) {
+        Object.keys(result.headers).forEach(function (key) { headers[key] = result.headers[key]; });
+      }
+      if (result.status === 204) return Promise.resolve(new Response(null, { status: 204, headers: headers }));
       if (result.contentType === 'text/plain') {
-        return Promise.resolve(new Response(result.body, {
-          status: result.status,
-          headers: { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' }
-        }));
+        headers['Content-Type'] = 'text/plain';
+        return Promise.resolve(new Response(result.body, { status: result.status, headers: headers }));
       }
       return Promise.resolve(new Response(JSON.stringify(result.body), {
         status: result.status,
-        headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }
+        headers: headers
       }));
     };
     window.__harborLocal = true;
@@ -723,14 +725,14 @@
   function pinSheet() {
     var rows = [
       ['Sign in', 'High', 'Remember me does nothing. Log out, refresh, still signed in.'],
-      ['Sign in', 'Med', 'Wrong password on Sam’s email is 400. Any other email is 401. The message is the same.'],
+      ['Sign in', 'Med', 'Same error sentence. Right email + wrong password is 400 code invalid_password. Any other email is 401 code invalid_email. A good sign-in still has expiresIn 0.'],
       ['Sign in', 'Med', 'Exact account only. Capitals, welcome1, and spaces fail.'],
       ['Sign in', 'Med', 'Blank Forgot password toasts success. API is 400.'],
       ['Sign in', 'Med', 'Tab skips the password. Hide password only changes the label.'],
       ['Home', '—', '23, 3, and 4 match the lists. Not bugs. Noel’s dates end yesterday.'],
       ['Home', 'Low', '“Open the time-off calendar” goes to People. Pending pill is faint.'],
       ['People', 'High', '“1–10 of 23” with 9 rows. Missing Jordan Blake, then Sam Patel. Next opens an empty page.'],
-      ['People', 'High', 'Search is case-sensitive, first name only. A miss stays on the old rows: 200 with items null. Alexandria’s list row has no email; her profile does.'],
+      ['People', 'High', 'Search miss says nobody, footer still “of 23”. Header X-Total-Count is one higher than total, and total is higher than the row count. Alexandria’s list row has no email; her profile does. Quinn’s list phone is a number; the profile phone is text.'],
       ['People', 'High', 'Remove says removed. Person remains. DELETE is 204.'],
       ['People', 'Med', 'Design + Jordan still returns Jordan. Start date sorts month-first: Jan 2021 above Nov 2018.'],
       ['Profile', 'High', 'Pay shows 72,000. Save without editing stores $72. Reset the lab after.'],
@@ -738,10 +740,10 @@
       ['Time off', 'High', 'Rows are 3+2+2 = 7. Cards say used 4, remaining 11.'],
       ['Time off', 'High', 'Dec 10–12 displays as Dec 9–11. Approve Jordan, refresh, still Pending.'],
       ['Time off', 'High', 'Casey says half day, type says Full day. New half days post as full.'],
-      ['Time off', 'Med', 'End before start submits as -1 days. Over 10 days is rejected and still saved. A normal submit is 200 text/plain “Submitted”, not JSON.'],
-      ['Time off', 'High', 'Approve is 200 and looks saved. Reject is 409 and shows an error. Both bodies stay pending, and a refresh keeps them pending.'],
+      ['Time off', 'Med', 'A normal submit is 201. Body id is r0 and days is text. The next GET has a different id and a number of days. Over 10 days is 422 with both “Submitted” and the error, and the row is saved.'],
+      ['Time off', 'High', 'Approve is 200 and the body says approved. Refresh: still pending. Reject sends no reason, returns 422 “A reason is required”, even though the form had one.'],
       ['Payroll', 'High', 'Rows sum to 220 hours. Footer is 180 / 8 / $11,300.5, short by Drew, the last row.'],
-      ['Payroll', 'High', 'Design filter does not change the footer. Current year says no data. API is 500. Older year plus Engineering or Support is 204 with an empty body, and the table stays.'],
+      ['Payroll', 'High', 'Design filter does not change the footer. Current year is 500 shown as empty. Older year plus Engineering is 206, Content-Range says the full count, rows are empty, and the footer still shows that year’s total.'],
       ['Payroll', 'High', 'Export Excel downloads last year’s CSV, no overtime, ignores the year and team.'],
       ['Payroll', 'Low', 'Casey shows $1,200.5. Payroll sends no auth header.']
     ];
