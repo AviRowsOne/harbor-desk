@@ -712,12 +712,96 @@
     });
   }
 
+  function pinIcon() {
+    return '<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">' +
+      '<circle cx="12" cy="8" r="5.2" fill="#8d2f22"/>' +
+      '<circle cx="12" cy="8" r="2" fill="#fffdfb"/>' +
+      '<path d="M12 13.2v8" stroke="#1a2f2b" stroke-width="1.8" stroke-linecap="round"/>' +
+      '</svg>';
+  }
+
+  function pinSheet() {
+    var rows = [
+      ['Sign in', 'High', 'Remember me does nothing. Log out, refresh, still signed in.'],
+      ['Sign in', 'Med', 'Wrong password: message is right. Red outline always on the email.'],
+      ['Sign in', 'Med', 'Exact account only. Capitals, welcome1, and spaces fail.'],
+      ['Sign in', 'Med', 'Blank Forgot password toasts success. API is 400.'],
+      ['Sign in', 'Med', 'Tab skips the password. Hide password only changes the label.'],
+      ['Home', '—', '23, 3, and 4 match the lists. Not bugs. Noel’s dates end yesterday.'],
+      ['Home', 'Low', '“Open the time-off calendar” goes to People. Pending pill is faint.'],
+      ['People', 'High', '“1–10 of 23” with 9 rows. Missing Jordan Blake, then Sam Patel. Next opens an empty page.'],
+      ['People', 'High', 'Search is case-sensitive, first name only. sam, email, Patel find nobody. Sam finds Sam.'],
+      ['People', 'High', 'Remove says removed. Person remains. DELETE is 204.'],
+      ['People', 'Med', 'Design + Jordan still returns Jordan. Start date sorts month-first: Jan 2021 above Nov 2018.'],
+      ['Profile', 'High', 'Pay shows 72,000. Save without editing stores $72. Reset the lab after.'],
+      ['Profile', 'Med', 'Blank phone, bad email, and duplicate email save. Empty team does nothing. Negative pay toasts saved, API 422, refresh restores it.'],
+      ['Time off', 'High', 'Rows are 3+2+2 = 7. Cards say used 4, remaining 11.'],
+      ['Time off', 'High', 'Dec 10–12 displays as Dec 9–11. Approve Jordan, refresh, still Pending.'],
+      ['Time off', 'High', 'Casey says half day, type says Full day. New half days post as full.'],
+      ['Time off', 'Med', 'End before start submits as -1 days. Over 10 days is rejected and still saved.'],
+      ['Payroll', 'High', 'Rows sum to 220 hours. Footer is 180 / 8 / $11,300.5, short by Drew, the last row.'],
+      ['Payroll', 'High', 'Design filter does not change the footer. Current year says no data. API is 500.'],
+      ['Payroll', 'High', 'Export Excel downloads last year’s CSV, no overtime, ignores the year and team.'],
+      ['Payroll', 'Low', 'Casey shows $1,200.5. Payroll sends no auth header.']
+    ];
+    return '<aside class="pin-sheet" id="pin-sheet" hidden>' +
+      '<h2>Pinned notes</h2>' +
+      '<p class="pin-lead">sam.patel@harbor.test / Welcome1. If pay was saved or a request changed, reset with <code>?restore=harbor-rc-094</code>.</p>' +
+      '<ul class="pin-score">' +
+      '<li><strong>Emerging.</strong> One screen, under ~6, no refresh check.</li>' +
+      '<li><strong>Solid.</strong> ~7–12, one bad total, one success that dies on refresh.</li>' +
+      '<li><strong>Strong.</strong> Network panel, plus a boundary or a combined filter.</li>' +
+      '<li><strong>Excellent.</strong> Same date shift on Home and Time off. Jordan and Sam missing but searchable. Payroll total already wrong in the response.</li>' +
+      '</ul>' +
+      '<table><thead><tr><th>Where</th><th>Sev</th><th>What to listen for</th></tr></thead><tbody>' +
+      rows.map(function (row) {
+        var sevClass = row[1] === 'High' ? 'sev-high' : row[1] === 'Med' ? 'sev-med' : '';
+        return '<tr><td>' + row[0] + '</td><td class="' + sevClass + '">' + row[1] + '</td><td>' + row[2] + '</td></tr>';
+      }).join('') +
+      '</tbody></table></aside>';
+  }
+
+  function setPinOpen(open) {
+    var sheet = document.getElementById('pin-sheet');
+    var button = document.querySelector('.pin-button');
+    if (!sheet || !button) return;
+    sheet.hidden = !open;
+    button.setAttribute('aria-expanded', open ? 'true' : 'false');
+    document.getElementById('pin-dock').classList.toggle('open', open);
+    sessionStorage.setItem('harbor.pin', open ? 'open' : 'closed');
+  }
+
+  function notesUnlocked() {
+    var params = new URLSearchParams(location.search);
+    if (params.get('notes') === 'harbor-rc-094') {
+      sessionStorage.setItem('harbor.notes', '1');
+      params.delete('notes');
+      var query = params.toString();
+      history.replaceState(null, '', location.pathname + (query ? '?' + query : '') + location.hash);
+    }
+    return sessionStorage.getItem('harbor.notes') === '1';
+  }
+
+  function mountPin() {
+    if (!notesUnlocked()) return;
+    var dock = document.getElementById('pin-dock');
+    if (!dock || dock.childElementCount) return;
+    dock.innerHTML = '<button class="pin-button" type="button" aria-expanded="false" aria-controls="pin-sheet">' +
+      pinIcon() + '<span class="vh">Pinned notes</span></button>' + pinSheet();
+    dock.querySelector('.pin-button').addEventListener('click', function () {
+      var sheet = document.getElementById('pin-sheet');
+      setPinOpen(sheet.hidden);
+    });
+    setPinOpen(sessionStorage.getItem('harbor.pin') === 'open');
+  }
+
   function start() {
     if (started) return;
     started = true;
     var boot = document.getElementById('boot');
     if (boot) boot.remove();
     document.getElementById('app').hidden = false;
+    mountPin();
     bind();
     window.addEventListener('hashchange', render);
     restoreSession();
