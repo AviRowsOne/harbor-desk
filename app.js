@@ -75,57 +75,62 @@
     return key ? headers[key] : '';
   }
 
-  function installLocalMock() {
-    if (window.__harborLocal) return;
-    var original = window.fetch.bind(window);
-    window.fetch = function (input, init) {
-      var raw = typeof input === 'string' ? input : input.url;
-      var url = new URL(raw, location.href);
-      if (url.pathname.indexOf('/api/') === -1) return original(input, init);
-      var path = url.pathname.slice(url.pathname.indexOf('/api/') + 5);
-      var query = {};
-      url.searchParams.forEach(function (value, key) { query[key] = value; });
-      var body = {};
-      if (init && init.body) {
-        try { body = JSON.parse(init.body); } catch (error) { body = {}; }
-      }
-      var saved = localStorage.getItem('harbor.db.v1');
-      var db = saved ? JSON.parse(saved) : HarborDomain.createDb(new Date());
-      var result = HarborDomain.handle(db, {
-        method: (init && init.method) || (typeof input !== 'string' && input.method) || 'GET',
-        path: path,
-        query: query,
-        body: body,
-        authorization: headerValue(init && init.headers, 'authorization')
-      });
-      localStorage.setItem('harbor.db.v1', JSON.stringify(db));
-      var headers = { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' };
-      if (result.headers) {
-        Object.keys(result.headers).forEach(function (key) { headers[key] = result.headers[key]; });
-      }
-      if (result.status === 204) return Promise.resolve(new Response(null, { status: 204, headers: headers }));
-      if (result.contentType === 'text/plain') {
-        headers['Content-Type'] = 'text/plain';
-        return Promise.resolve(new Response(result.body, { status: result.status, headers: headers }));
-      }
-      return Promise.resolve(new Response(JSON.stringify(result.body), {
-        status: result.status,
-        headers: headers
-      }));
-    };
-    window.__harborLocal = true;
+  function projectRoot() {
+    var path = location.pathname;
+    var leaf = path.slice(path.lastIndexOf('/') + 1);
+    if (!path.endsWith('/')) path = leaf.indexOf('.') === -1 ? path + '/' : path.slice(0, path.lastIndexOf('/') + 1);
+    return location.origin + path;
+  }
+
+  function resultResponse(result) {
+    var headers = { 'Content-Type': 'application/json' };
+    if (result.headers) {
+      Object.keys(result.headers).forEach(function (key) { headers[key] = String(result.headers[key]); });
+    }
+    if (result.status === 204) return new Response(null, { status: 204, headers: headers });
+    if (result.contentType === 'text/plain') {
+      headers['Content-Type'] = 'text/plain';
+      return new Response(String(result.body), { status: result.status || 200, headers: headers });
+    }
+    return new Response(JSON.stringify(result.body == null ? {} : result.body), {
+      status: result.status || 200,
+      headers: headers
+    });
+  }
+
+  function apiLocal(path, opts) {
+    var query = {};
+    var bare = path.split('?');
+    if (bare[1]) new URLSearchParams(bare[1]).forEach(function (value, key) { query[key] = value; });
+    var saved = localStorage.getItem('harbor.db.v1');
+    var db = saved ? JSON.parse(saved) : HarborDomain.createDb(new Date());
+    var result = HarborDomain.handle(db, {
+      method: opts.method || 'GET',
+      path: bare[0],
+      query: query,
+      body: opts.body || {},
+      authorization: (!opts.skipAuth && state.user && state.user.token) ? 'Bearer ' + state.user.token : ''
+    });
+    localStorage.setItem('harbor.db.v1', JSON.stringify(db));
+    return Promise.resolve(resultResponse(result));
   }
 
   function api(path, opts) {
     opts = opts || {};
+    if (!(navigator.serviceWorker && navigator.serviceWorker.controller)) return apiLocal(path, opts);
     return new Promise(function (resolve, reject) {
       var xhr = new XMLHttpRequest();
-      xhr.open((opts.method || 'GET').toUpperCase(), new URL('api/' + path, document.baseURI).href, true);
+      xhr.open((opts.method || 'GET').toUpperCase(), projectRoot() + 'api/' + path, true);
       if (opts.body) xhr.setRequestHeader('Content-Type', 'application/json');
       if (!opts.skipAuth && state.user && state.user.token) {
         xhr.setRequestHeader('Authorization', 'Bearer ' + state.user.token);
       }
       xhr.onload = function () {
+        var type = xhr.getResponseHeader('content-type') || '';
+        if (xhr.status === 405 || type.indexOf('text/html') !== -1) {
+          apiLocal(path, opts).then(resolve, reject);
+          return;
+        }
         var headers = new Headers();
         xhr.getAllResponseHeaders().trim().split(/\r?\n/).forEach(function (line) {
           var splitAt = line.indexOf(':');
@@ -136,7 +141,7 @@
           headers: headers
         }));
       };
-      xhr.onerror = function () { reject(new TypeError('Network request failed')); };
+      xhr.onerror = function () { apiLocal(path, opts).then(resolve, reject); };
       xhr.send(opts.body ? JSON.stringify(opts.body) : null);
     });
   }
@@ -817,11 +822,11 @@
   }
 
   function swUrl() {
-    return new URL('sw.js', location.href);
+    return new URL(projectRoot() + 'sw.js');
   }
 
   function scopePath() {
-    return new URL('./', location.href).pathname;
+    return new URL(projectRoot()).pathname;
   }
 
   async function resetAndReload() {
@@ -841,31 +846,20 @@
 
   function boot() {
     if (!('serviceWorker' in navigator)) {
-      installLocalMock();
       start();
       return;
     }
     var reloading = false;
     navigator.serviceWorker.addEventListener('controllerchange', function () {
-      if (reloading || sessionStorage.getItem('harbor-sw') === location.href) return;
+      if (reloading || started || sessionStorage.getItem('harbor-sw') === 'ready') return;
       reloading = true;
-      sessionStorage.setItem('harbor-sw', location.href);
+      sessionStorage.setItem('harbor-sw', 'ready');
       location.reload();
     });
     navigator.serviceWorker.register(swUrl(), { scope: scopePath(), updateViaCache: 'none' }).then(function () {
       if (navigator.serviceWorker.controller) start();
-    }).catch(function () {
-      installLocalMock();
-      start();
-    });
-    setTimeout(function () {
-      if (started) return;
-      if (navigator.serviceWorker.controller) start();
-      else {
-        installLocalMock();
-        start();
-      }
-    }, 8000);
+    }).catch(function () { start(); });
+    setTimeout(function () { if (!started) start(); }, 2500);
   }
 
   if (new URLSearchParams(location.search).get('restore') === 'harbor-rc-094') resetAndReload();
