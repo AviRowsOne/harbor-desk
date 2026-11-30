@@ -771,19 +771,7 @@
     sessionStorage.setItem('harbor.pin', open ? 'open' : 'closed');
   }
 
-  function notesUnlocked() {
-    var params = new URLSearchParams(location.search);
-    if (params.get('notes') === 'harbor-rc-094') {
-      sessionStorage.setItem('harbor.notes', '1');
-      params.delete('notes');
-      var query = params.toString();
-      history.replaceState(null, '', location.pathname + (query ? '?' + query : '') + location.hash);
-    }
-    return sessionStorage.getItem('harbor.notes') === '1';
-  }
-
   function mountPin() {
-    if (!notesUnlocked()) return;
     var dock = document.getElementById('pin-dock');
     if (!dock || dock.childElementCount) return;
     dock.innerHTML = '<button class="pin-button" type="button" aria-expanded="false" aria-controls="pin-sheet">' +
