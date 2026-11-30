@@ -118,13 +118,26 @@
 
   function api(path, opts) {
     opts = opts || {};
-    var headers = {};
-    if (opts.body) headers['Content-Type'] = 'application/json';
-    if (!opts.skipAuth && state.user && state.user.token) headers.Authorization = 'Bearer ' + state.user.token;
-    return fetch(new URL('api/' + path, document.baseURI).href, {
-      method: opts.method || 'GET',
-      headers: headers,
-      body: opts.body ? JSON.stringify(opts.body) : undefined
+    return new Promise(function (resolve, reject) {
+      var xhr = new XMLHttpRequest();
+      xhr.open((opts.method || 'GET').toUpperCase(), new URL('api/' + path, document.baseURI).href, true);
+      if (opts.body) xhr.setRequestHeader('Content-Type', 'application/json');
+      if (!opts.skipAuth && state.user && state.user.token) {
+        xhr.setRequestHeader('Authorization', 'Bearer ' + state.user.token);
+      }
+      xhr.onload = function () {
+        var headers = new Headers();
+        xhr.getAllResponseHeaders().trim().split(/\r?\n/).forEach(function (line) {
+          var splitAt = line.indexOf(':');
+          if (splitAt > 0) headers.append(line.slice(0, splitAt).trim(), line.slice(splitAt + 1).trim());
+        });
+        resolve(new Response(xhr.status === 204 ? null : xhr.responseText, {
+          status: xhr.status,
+          headers: headers
+        }));
+      };
+      xhr.onerror = function () { reject(new TypeError('Network request failed')); };
+      xhr.send(opts.body ? JSON.stringify(opts.body) : null);
     });
   }
 
