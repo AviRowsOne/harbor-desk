@@ -153,6 +153,12 @@
       return json({ message: 'Email or password is incorrect.' }, 401);
     }
 
+    if (parts[0] === 'auth' && parts[1] === 'forgot' && method === 'POST') {
+      var forgotEmail = body.email == null ? '' : String(body.email);
+      if (!forgotEmail) return json({ message: 'Sent', email: null }, 400);
+      return json({ sent: false, message: 'Sent', email: forgotEmail });
+    }
+
     var payrollOpen = parts[0] === 'payroll';
     if (!payrollOpen && req.authorization !== 'Bearer ' + TOKEN) {
       return json({ message: 'Sign in required.' }, 401);

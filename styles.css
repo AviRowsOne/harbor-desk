@@ -144,6 +144,20 @@ a { color: var(--teal-deep); }
   margin: 12px 0 0;
   font-size: 14px;
 }
+.hint { color: var(--muted); font-size: 13px; font-weight: 500; }
+.caps { color: #a15c12; font-size: 13px; font-weight: 650; }
+.field-miss { color: var(--coral); font-size: 13px; font-weight: 650; }
+.caps[hidden], .field-miss[hidden] { display: none; }
+.linkish {
+  display: inline-block;
+  margin: 0 14px 12px 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--teal-deep);
+  font-weight: 650;
+  font-size: 14px;
+}
 .btn {
   border: 0;
   border-radius: 999px;

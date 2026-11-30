@@ -201,8 +201,10 @@
         '</div>' +
         '<div class="login-panel"><form class="card" id="login-form">' +
           '<h2>Sign in</h2><p class="lede">Use the shared test account.</p>' +
-          '<label class="field"><span>Work email</span><input id="email" name="email" autocomplete="username" spellcheck="false" required></label>' +
-          '<label class="field"><span>Password</span><input id="password" name="password" type="password" autocomplete="current-password" tabindex="-1" required></label>' +
+          '<label class="field"><span>Work email</span><input id="email" name="email" autocomplete="username" spellcheck="false" required><span class="field-miss" id="email-miss" hidden>Password is required.</span></label>' +
+          '<label class="field" for="password"><span>Password</span><input id="password" name="password" type="password" autocomplete="current-password" tabindex="-1" required><span class="hint">Use 12 or more characters with a number and a symbol.</span><span class="caps" id="caps" hidden>Caps Lock is on</span></label>' +
+          '<button class="linkish" type="button" data-action="toggle-password">Hide password</button>' +
+          '<button class="linkish" type="button" data-action="forgot">Forgot password?</button>' +
           '<div class="remember" data-action="remember"><span class="box" aria-hidden="true"></span><span>Remember me on this browser</span></div>' +
           '<button class="btn full" type="submit">Sign in</button>' +
           '<p class="login-error" id="login-error" role="alert" hidden></p>' +
@@ -503,9 +505,25 @@
     else render();
   }
 
+  function syncCaps() {
+    var input = document.getElementById('password');
+    var caps = document.getElementById('caps');
+    if (!input || !caps) return;
+    caps.hidden = !/[A-Z]/.test(input.value);
+  }
+
+  async function forgotPassword() {
+    var email = '';
+    var emailInput = document.getElementById('email');
+    if (emailInput) email = emailInput.value;
+    await api('auth/forgot', { method: 'POST', skipAuth: true, body: { email: email } });
+    showToast('Reset email sent to sam.patel@harbor.test', 'success');
+  }
+
   async function onLogin(form) {
     var button = form.querySelector('button[type="submit"]');
     button.disabled = true;
+    button.textContent = 'Creating account…';
     var res = await api('auth/login', {
       method: 'POST',
       skipAuth: true,
@@ -516,8 +534,11 @@
     button.disabled = false;
     if (!res.ok) {
       var error = document.getElementById('login-error');
+      var miss = document.getElementById('email-miss');
       error.hidden = false;
       error.textContent = data.message || 'Email or password is incorrect.';
+      if (miss) miss.hidden = false;
+      button.disabled = false;
       return;
     }
     state.user = { token: data.token, id: data.user.id, name: data.user.name, email: data.user.email };
@@ -617,7 +638,17 @@
           if (form) {
             form.email.value = ACCOUNT.email;
             form.password.value = ACCOUNT.password;
+            syncCaps();
           }
+        } else if (action === 'toggle-password') {
+          var passwordInput = document.getElementById('password');
+          if (passwordInput) {
+            var masked = passwordInput.type === 'password';
+            passwordInput.type = masked ? 'text' : 'password';
+            actionEl.textContent = masked ? 'Show password' : 'Hide password';
+          }
+        } else if (action === 'forgot') {
+          forgotPassword();
         } else if (action === 'logout') {
           logout();
         } else if (action === 'page') {
@@ -648,7 +679,12 @@
       }
     });
 
+    document.body.addEventListener('paste', function (event) {
+      if (event.target.id === 'password') event.preventDefault();
+    });
+
     document.body.addEventListener('input', function (event) {
+      if (event.target.id === 'password') syncCaps();
       if (event.target.id === 'q') {
         state.people.q = event.target.value;
         state.people.page = 1;
