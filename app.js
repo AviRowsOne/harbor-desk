@@ -502,6 +502,7 @@
 
   function logout() {
     state.user = null;
+    localStorage.removeItem('harbor.session');
     if (location.hash !== '#/login') location.hash = '#/login';
     else render();
   }
@@ -723,7 +724,7 @@
 
   function pinSheet() {
     var rows = [
-      ['Sign in', 'High', 'Remember me does nothing. Log out, refresh, still signed in.'],
+      ['Sign in', 'Med', 'Remember me checks, and it is never sent. Log out does end the session. Refresh stays signed out.'],
       ['Sign in', 'Med', 'Same error sentence. Right email + wrong password is 400 code invalid_password. Any other email is 401 code invalid_email. A good sign-in still has expiresIn 0.'],
       ['Sign in', 'Med', 'Exact account only. Capitals, welcome1, and spaces fail.'],
       ['Sign in', 'Med', 'Blank Forgot password toasts success. API is 400.'],

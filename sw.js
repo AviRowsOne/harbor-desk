@@ -62,18 +62,18 @@ function enqueue(work) {
 }
 
 function toResponse(result) {
-  var headers = {};
+  var headers = { 'Cache-Control': 'public, max-age=0' };
   if (result.headers) {
     Object.keys(result.headers).forEach(function (key) { headers[key] = String(result.headers[key]); });
   }
-  if (result.status === 204) {
-    return new Response(null, { status: 204, headers: headers });
-  }
-  var text = result.contentType === 'text/plain' ? String(result.body) : JSON.stringify(result.body);
+  var status = result.status || 200;
+  if (status === 401 && !headers['WWW-Authenticate']) headers['WWW-Authenticate'] = 'Bearer realm="Harbor Desk"';
+  if (status === 204) return new Response(null, { status: 204, headers: headers });
+  var text = result.contentType === 'text/plain' ? String(result.body) : JSON.stringify(result.body == null ? {} : result.body);
   var bytes = new TextEncoder().encode(text);
   headers['Content-Type'] = (result.contentType === 'text/plain' ? 'text/plain' : 'application/json') + '; charset=utf-8';
   headers['Content-Length'] = String(bytes.byteLength);
-  return new Response(bytes, { status: result.status || 200, headers: headers });
+  return new Response(bytes, { status: status, statusText: status === 401 ? 'Unauthorized' : '', headers: headers });
 }
 
 async function handleRequest(request, url) {
@@ -84,7 +84,7 @@ async function handleRequest(request, url) {
   url.searchParams.forEach(function (value, key) { query[key] = value; });
   var body = {};
   if (request.method !== 'GET' && request.method !== 'HEAD') {
-    var text = await request.text();
+    var text = await request.clone().text();
     if (text) {
       try { body = JSON.parse(text); } catch (error) { body = {}; }
     }
