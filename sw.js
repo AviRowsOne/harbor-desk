@@ -1,5 +1,5 @@
 /* Harbor Desk request handler. */
-importScripts('domain.js?v=5');
+importScripts('domain.js?v=6');
 
 var DB_NAME = 'harbor-desk';
 var DB_KEY = 'state-v1';
@@ -62,19 +62,18 @@ function enqueue(work) {
 }
 
 function toResponse(result) {
-  var headers = { 'Cache-Control': 'no-store' };
+  var headers = {};
   if (result.headers) {
-    Object.keys(result.headers).forEach(function (key) { headers[key] = result.headers[key]; });
+    Object.keys(result.headers).forEach(function (key) { headers[key] = String(result.headers[key]); });
   }
   if (result.status === 204) {
     return new Response(null, { status: 204, headers: headers });
   }
-  if (result.contentType === 'text/plain') {
-    headers['Content-Type'] = 'text/plain; charset=utf-8';
-    return new Response(String(result.body), { status: result.status, headers: headers });
-  }
-  headers['Content-Type'] = 'application/json; charset=utf-8';
-  return new Response(JSON.stringify(result.body), { status: result.status, headers: headers });
+  var text = result.contentType === 'text/plain' ? String(result.body) : JSON.stringify(result.body);
+  var bytes = new TextEncoder().encode(text);
+  headers['Content-Type'] = (result.contentType === 'text/plain' ? 'text/plain' : 'application/json') + '; charset=utf-8';
+  headers['Content-Length'] = String(bytes.byteLength);
+  return new Response(bytes, { status: result.status || 200, headers: headers });
 }
 
 async function handleRequest(request, url) {
@@ -123,10 +122,7 @@ self.addEventListener('fetch', function (event) {
   if (url.pathname.indexOf('/api/') === -1) return;
   event.respondWith(enqueue(function () {
     return handleRequest(event.request, url).catch(function () {
-      return new Response(JSON.stringify({ message: 'Something went wrong.' }), {
-        status: 500,
-        headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }
-      });
+      return toResponse({ status: 500, body: { message: 'Something went wrong.' } });
     });
   }));
 });
